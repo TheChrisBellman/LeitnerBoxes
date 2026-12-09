@@ -566,6 +566,10 @@ h1:focus {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--card-line);
+  border-radius: 20px;
+  background: var(--surface);
 }
 
 .unit-bar {
@@ -621,8 +625,9 @@ h1:focus {
 .tile,
 .option-row {
   display: flex;
-  background: var(--chip);
-  border-radius: 18px;
+  border: 1px solid var(--card-line);
+  border-radius: 16px;
+  background: var(--surface);
   text-align: left;
 }
 
@@ -647,6 +652,7 @@ h1:focus {
 
 .tile[aria-pressed='true'],
 .option-row[aria-pressed='true'] {
+  border-color: var(--ink);
   background: var(--ink);
   color: var(--on-ink);
 }
@@ -670,7 +676,7 @@ h1:focus {
   gap: 8px;
   min-height: 44px;
   padding: 0 14px;
-  border: 2px solid var(--outline);
+  border: 1.5px solid var(--outline);
   border-radius: 999px;
   font-size: 14px;
   font-weight: 700;
@@ -781,7 +787,7 @@ h1:focus {
 .curriculum-search {
   min-height: 52px;
   padding: 0 16px;
-  border: 2px solid var(--outline);
+  border: 1.5px solid var(--outline);
   border-radius: 16px;
   background: var(--surface);
   font-weight: 500;
@@ -860,9 +866,9 @@ h1:focus {
   gap: 12px;
   min-height: 68px;
   padding: 10px 14px;
-  border: 2px solid transparent;
+  border: 1.5px solid var(--card-line);
   border-radius: 16px;
-  background: var(--chip);
+  background: var(--surface);
   cursor: pointer;
 }
 
@@ -899,7 +905,6 @@ h1:focus {
 
 .unit-option:has(input:checked) {
   border-color: var(--ink);
-  background: var(--surface);
 }
 
 .unit-option:has(input:checked) .custom-check {
@@ -1613,6 +1618,13 @@ h1:focus {
   font-size: 18px;
 }
 
+.missed-recap {
+  padding: 4px 18px;
+  border: 1px solid var(--card-line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+
 .missed-recap summary {
   min-height: 44px;
   display: flex;
@@ -1660,6 +1672,15 @@ h1:focus {
 .row-list {
   display: flex;
   flex-direction: column;
+  padding: 0 18px;
+  border: 1px solid var(--card-line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.row-list > .row:first-child,
+.row-list > details:first-child > summary.row {
+  border-top: 0;
 }
 
 .row {
@@ -1792,9 +1813,9 @@ details[open] > summary.row .icon {
 .menu-setting select {
   min-height: 52px;
   padding: 0 14px;
-  border: 0;
+  border: 1.5px solid var(--outline);
   border-radius: 14px;
-  background: var(--chip);
+  background: var(--surface);
   font-weight: 700;
 }
 
