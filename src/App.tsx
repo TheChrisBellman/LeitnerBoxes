@@ -193,15 +193,15 @@ function materialLabel(unit: CurriculumUnit): string {
 }
 
 function TabBar({ screen, onNavigate }: { screen: Screen; onNavigate: (next: Screen) => void }) {
-  const tabs: { id: Screen; label: string; active: boolean }[] = [
-    { id: 'today', label: 'Climb', active: screen === 'today' || screen === 'curriculum' },
-    { id: 'sprint', label: 'Sprint', active: screen === 'sprint' },
-    { id: 'testprep', label: 'Test', active: screen === 'testprep' },
-    { id: 'results', label: 'Me', active: screen === 'results' },
+  const tabs: { id: Screen; label: string; icon: IconName; active: boolean }[] = [
+    { id: 'today', label: 'Today', icon: 'calendar', active: screen === 'today' || screen === 'curriculum' },
+    { id: 'sprint', label: 'Sprint', icon: 'clock', active: screen === 'sprint' },
+    { id: 'testprep', label: 'Test', icon: 'cards', active: screen === 'testprep' },
+    { id: 'results', label: 'Me', icon: 'progress', active: screen === 'results' },
   ]
   return (
     <nav className="tab-bar" aria-label="Sections">
-      {tabs.map((tab) => <button type="button" key={tab.id} aria-current={tab.active ? 'page' : undefined} onClick={() => onNavigate(tab.id)}>{tab.label}</button>)}
+      {tabs.map((tab) => <button type="button" key={tab.id} aria-current={tab.active ? 'page' : undefined} onClick={() => onNavigate(tab.id)}><Icon name={tab.icon} size={20} />{tab.label}</button>)}
     </nav>
   )
 }
@@ -277,14 +277,17 @@ const boxTotal = (counts: Record<Box, number>) => BOXES.reduce((sum, box) => sum
 
 // Box 5 on top, Box 1 at the bottom. `due` adds due badges (home); `deltas` makes the compact after-session version.
 function Ladder({ counts, due, deltas }: { counts: Record<Box, number>; due?: Record<Box, number>; deltas?: Record<Box, number> }) {
+  const most = Math.max(1, ...BOXES.map((box) => counts[box]))
   return (
-    <div className={`ladder ${deltas ? 'is-compact' : ''}`} role="group" aria-label="Cards in each box">
+    <div className="ladder" role="group" aria-label="Cards in each box">
       {[...BOXES].reverse().map((box) => (
         <div className={`rung box-${box}`} key={box}>
-          <strong aria-label={plural(counts[box], 'card')}>{counts[box]}</strong>
-          {due && due[box] > 0 && <span className="rung-pill">{due[box]} due</span>}
+          {/* The solid block grows with the box's share of cards. */}
+          <i className="rung-fill" style={{ width: `calc(42px + ${Math.round((counts[box] / most) * 24)}%)` }} />
           <span className="rung-label"><b>Box {box}</b>{!deltas && BOX_CADENCE[box]}</span>
+          {due && due[box] > 0 && <span className="rung-pill">{due[box]} due</span>}
           {deltas && (deltas[box] === 0 ? <span className="rung-delta">no change</span> : <span className={`rung-pill ${deltas[box] < 0 ? 'is-outline' : ''}`}>{deltas[box] > 0 ? '+' : '−'}{Math.abs(deltas[box])}</span>)}
+          <strong aria-label={plural(counts[box], 'card')}>{counts[box]}</strong>
         </div>
       ))}
     </div>
@@ -306,6 +309,7 @@ function boxMoveLabel(feedback: Feedback): string {
 }
 
 function TodayScreen({
+  streak,
   counts,
   dueCounts,
   queueCounts,
@@ -320,6 +324,7 @@ function TodayScreen({
   onChooseCurriculum,
   onModeChange,
 }: {
+  streak: number
   counts: Record<Box, number>
   dueCounts: Record<Box, number>
   queueCounts: ReturnType<typeof getQueueCounts>
@@ -343,7 +348,8 @@ function TodayScreen({
   const selectedUnitCount = activeUnits.length + masteredSelectedCount
   const needsMaterial = activeUnits.length === 0 && !masteredOnly
   const styleLabel = styleOptions.find((style) => style.mode === practiceMode)?.label
-  const dueTotal = boxTotal(dueCounts)
+  const reviewCount = Math.min(boxTotal(dueCounts), readyCardCount)
+  const newCount = readyCardCount - reviewCount
 
   if (styleOpen) {
     return (
@@ -366,21 +372,29 @@ function TodayScreen({
 
   return (
     <section className="page fill-page today-page">
-      <div className="pill-row">
-        <button type="button" className="pill" onClick={onChooseCurriculum}>{selectedUnitCount > 0 ? plural(selectedUnitCount, 'unit') : 'Choose material'}<Icon name="chevron" size={14} /></button>
-        <button type="button" className="pill" onClick={() => setStyleOpen(true)} disabled={selectedUnitCount === 0}>{styleLabel}<Icon name="chevron" size={14} /></button>
+      <div className="brand-row">
+        <span className="wordmark">Échelle</span>
+        {streak > 0 && <span className="streak-chip">{plural(streak, 'day')} in a row</span>}
       </div>
-      <div className="headline">
-        <h1 tabIndex={-1}>{needsMaterial ? 'Choose material' : dueTotal > 0 ? `${dueTotal} due` : hasCards ? `${readyCardCount} ready` : 'All caught up'}</h1>
-        <span>{plural(boxTotal(counts), 'card')} on the ladder</span>
-      </div>
-      <Ladder counts={counts} due={dueCounts} />
-      {notice && <p className="inline-notice" role="alert">{notice}</p>}
+      <div className="card">
+        <span className="card-eyebrow">Today's session</span>
+        <div className="headline is-stacked">
+          <h1 tabIndex={-1}>{needsMaterial ? 'Choose material' : hasCards ? plural(readyCardCount, 'card') : 'All caught up'}</h1>
+          {hasCards && <span>{[reviewCount > 0 && `${plural(reviewCount, 'review')} due`, newCount > 0 && `${newCount} new`].filter(Boolean).join(' + ')}</span>}
+        </div>
+        {notice && <p className="inline-notice" role="alert">{notice}</p>}
       {!hasCards && !notice && activeUnits.length > 0 && <p className="quiet-note">{selectedCardCount === 0 ? `No ${modeDescription} are authored for the selected units yet. Choose another practice style or add another unit.` : hasFutureCards ? 'No cards are due right now. Come back when the next review is ready.' : 'No cards are available right now.'}</p>}
       {!hasCards && !notice && masteredOnly && <p className="quiet-note">Mastered objectives return for occasional refreshes. {hasFutureCards ? 'The next refresh is scheduled.' : 'No refresh is due right now.'}</p>}
-      <button type="button" className="button button-primary" onClick={needsMaterial ? onChooseCurriculum : onStart} disabled={!hasCards && !needsMaterial}>
-        {hasCards ? `Start · ${plural(readyCardCount, 'card')}` : needsMaterial ? 'Choose material' : masteredOnly ? 'All caught up' : 'No practice ready'}
-      </button>
+        <button type="button" className="button button-primary" onClick={needsMaterial ? onChooseCurriculum : onStart} disabled={!hasCards && !needsMaterial}>
+          {hasCards ? 'Start' : needsMaterial ? 'Choose material' : masteredOnly ? 'All caught up' : 'No practice ready'}
+        </button>
+      </div>
+      <div className="card setting-rows">
+        <button type="button" className="setting-row" onClick={onChooseCurriculum}><span>Material</span><b>{selectedUnitCount > 0 ? plural(selectedUnitCount, 'unit') : 'Choose'}</b><Icon name="chevron" size={16} /></button>
+        <button type="button" className="setting-row" onClick={() => setStyleOpen(true)} disabled={selectedUnitCount === 0}><span>Practising</span><b>{styleLabel}</b><Icon name="chevron" size={16} /></button>
+      </div>
+      <h2 className="section-label">Your ladder · {plural(boxTotal(counts), 'card')}</h2>
+      <Ladder counts={counts} due={dueCounts} />
     </section>
   )
 }
@@ -518,7 +532,7 @@ function FeedbackPanel({
   return (
     <div className={`feedback-panel ${feedback.correct ? 'is-correct' : 'is-incorrect'}`}>
       <div className="feedback-copy" role={feedback.correct ? 'status' : 'alert'} aria-live={feedback.correct ? 'polite' : 'assertive'} aria-atomic="true">
-        <strong>{title}</strong>
+        <strong><Icon name={feedback.correct ? 'check' : 'close'} size={20} />{title}</strong>
         {revealed && <span className="feedback-answer" lang={question.answerLanguage}>{fullAnswer}</span>}
         {feedback.stage === 'repair' && !feedback.correct && <span className="feedback-chosen">You chose <strong lang={question.answerLanguage}>{selectedAnswer}</strong></span>}
         {explanation && <span className="feedback-explanation">{explanation}</span>}
@@ -816,8 +830,7 @@ function QuizScreen({
         <div key={question.card.id} className="stage-body">
           {feedback?.stage === 'first' && !question.secondLook
             ? <span className="stage-pill is-solid">{boxMoveLabel(feedback)}</span>
-            : <span className="stage-pill">{question.secondLook ? 'Second look' : `Box ${currentBox}`}</span>}
-          <span className="visually-hidden">{questionLabel}</span>
+            : <span className="stage-pill">{question.secondLook ? 'Second look' : `Box ${currentBox}`} · {questionLabel}</span>}
           <ExerciseContext question={question} />
           {question.exercise?.kind === 'contextual-cloze' && <span className="prompt-task-label">Complete the French sentence</span>}
           {question.exercise?.kind !== 'scenario' && <p className="stage-instruction">{thinkFirst ? 'Say the answer in your head, then show the choices.' : questionInstruction}</p>}
@@ -1388,7 +1401,7 @@ export default function App() {
     if (screen === 'sprint') return <SprintScreen selectedCards={sprintCards} selectedIds={state.selectedLessonIds} masteredIds={masteredLessonIds} onToggleLesson={toggleLesson} />
     if (screen === 'testprep') return <TestPrepScreen selectedIds={state.selectedLessonIds} masteredIds={masteredLessonIds} onToggleLesson={toggleLesson} onMiss={recordTestPrepMiss} />
     if (screen === 'results') return results ? <ResultsScreen results={results} shelf={sessionShelf} startShelf={sessionStartShelf} hasMoreCards={hasMoreCards} onDone={() => setScreen('today')} onKeepGoing={() => startSession(sessionLessonIds)} /> : <ProgressionOverviewScreen state={state} shelf={shelf} unitShelves={unitShelves} onThemeChange={updateTheme} onResetLocalData={resetLocalData} onMenu={openMenu} menuOpen={menuOpen} menuTriggerRef={menuTriggerRef} />
-    return <TodayScreen counts={shelf} dueCounts={dueShelf} queueCounts={queueCounts} activeUnits={activeUnits} masteredSelectedCount={masteredSelectedLessonIds.size} dailyGoal={state.dailyGoal} practiceMode={state.practiceMode} selectedCardCount={selectedCardCount} readyCardCount={readyCardCount} onStart={() => startSession()} notice={notice} onChooseCurriculum={() => setScreen('curriculum')} onModeChange={updateMode} />
+    return <TodayScreen streak={state.streak.count} counts={shelf} dueCounts={dueShelf} queueCounts={queueCounts} activeUnits={activeUnits} masteredSelectedCount={masteredSelectedLessonIds.size} dailyGoal={state.dailyGoal} practiceMode={state.practiceMode} selectedCardCount={selectedCardCount} readyCardCount={readyCardCount} onStart={() => startSession()} notice={notice} onChooseCurriculum={() => setScreen('curriculum')} onModeChange={updateMode} />
   }
 
   const showTabs = screen !== 'quiz' && !(screen === 'results' && results)

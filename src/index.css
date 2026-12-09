@@ -6,17 +6,23 @@
   --ink: #24132f;
   --on-ink: #ffffff;
   --on-ink-muted: #d9d2e0;
-  --chip: #ebe6dc;
+  --chip: #efe9dd;
   --chip-dim: #f1ede5;
   --muted: #6a5e74;
   --hairline: #e3ddd1;
-  --outline: #b9afbf;
+  --outline: #8f8499;
+  --card-line: #cfc6d6;
+  --good-bg: #d9f0df;
+  --good-fg: #14532d;
+  --good-line: #1e7a46;
+  --bad-bg: #fbdcd4;
+  --bad-fg: #7a2413;
   --scrim: rgba(36, 19, 47, 0.45);
 
   /* Box colours and stages never change with the theme. */
   --box-1: #f26a4b;
   --box-2: #f6ae2d;
-  --box-3: #9bc53d;
+  --box-3: #5aa646;
   --box-4: #1f7a8c;
   --box-5: #2b2d6e;
   --stage-dark: #24132f;
@@ -48,6 +54,12 @@
   --muted: #ab9fb5;
   --hairline: #33273c;
   --outline: #5f5169;
+  --card-line: #3d3047;
+  --good-bg: #16372a;
+  --good-fg: #c5ecd2;
+  --good-line: #58b97f;
+  --bad-bg: #45201a;
+  --bad-fg: #f8cdc2;
   --scrim: rgba(0, 0, 0, 0.6);
   --stage-ink: #3a2749;
   color-scheme: dark;
@@ -209,26 +221,15 @@ h1:focus {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 62px;
+  gap: 3px;
+  min-height: 60px;
   color: var(--muted);
   font-size: 13px;
   font-weight: 700;
 }
 
-.tab-bar button::before {
-  content: '';
-  width: 20px;
-  height: 4px;
-  border-radius: 4px;
-}
-
 .tab-bar button[aria-current='page'] {
   color: var(--ink);
-}
-
-.tab-bar button[aria-current='page']::before {
-  background: var(--ink);
 }
 
 /* A timed or marked round owns the whole screen. */
@@ -245,7 +246,7 @@ h1:focus {
   flex: none;
   min-height: 58px;
   padding: 0 20px;
-  border-radius: 18px;
+  border-radius: 16px;
   font-size: 18px;
   font-weight: 700;
   text-align: center;
@@ -392,45 +393,52 @@ h1:focus {
 .box-5 { --box: var(--box-5); --on-box: var(--stage-light); }
 
 .ladder {
-  flex: 1;
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 560px;
 }
 
+/* Tinted row; the solid block's width shows the box's share of cards. */
 .rung {
-  flex: 1;
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 60px;
-  padding: 0 18px;
-  border-radius: 18px;
+  gap: 10px;
+  min-height: 46px;
+  padding-right: 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--box) 22%, var(--ground));
+  overflow: hidden;
+}
+
+.rung-fill {
+  align-self: stretch;
+  flex: none;
+  border-radius: 12px;
   background: var(--box);
-  color: var(--on-box);
 }
 
 .rung strong {
-  font-size: 36px;
+  margin-left: auto;
+  font-size: 20px;
   font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .rung-pill {
-  padding: 5px 11px;
+  flex: none;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: var(--on-box);
-  color: var(--box);
+  background: var(--ink);
+  color: var(--on-ink);
   font-size: 13px;
   font-weight: 700;
 }
 
 .rung-label {
-  margin-left: auto;
-  font-size: 13px;
-  text-align: right;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.25;
 }
 
 .rung-label b {
@@ -439,43 +447,87 @@ h1:focus {
   font-weight: 700;
 }
 
-.ladder.is-compact {
-  flex: none;
-  gap: 5px;
-}
-
-.is-compact .rung {
-  flex: none;
-  min-height: 46px;
-  padding: 0 16px;
-  border-radius: 14px;
-}
-
-.is-compact .rung strong {
-  width: 34px;
-  font-size: 22px;
-}
-
-.is-compact .rung-label {
-  flex: 1;
-  margin: 0;
-  text-align: left;
-}
-
-.is-compact .rung-pill {
-  padding: 3px 10px;
-}
-
 .rung-pill.is-outline {
-  padding: 1px 9px;
-  border: 2px solid var(--on-box);
+  padding: 1.5px 8.5px;
+  border: 1.5px solid var(--ink);
   background: none;
-  color: var(--on-box);
+  color: var(--ink);
 }
 
 .rung-delta {
+  font-size: 13px;
+}
+
+/* ---------- Home ---------- */
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+}
+
+.wordmark {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.streak-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--chip);
   font-size: 14px;
-  opacity: 0.8;
+  font-weight: 700;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--card-line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.card-eyebrow {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.card.setting-rows {
+  gap: 0;
+  padding: 0;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 0 14px 0 18px;
+  text-align: left;
+}
+
+.setting-row + .setting-row {
+  border-top: 1px solid var(--hairline);
+}
+
+.setting-row span {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.setting-row b {
+  margin-left: auto;
+  font-weight: 700;
+}
+
+.setting-row .icon {
+  color: var(--muted);
+  transform: rotate(-90deg);
 }
 
 .box-bar {
@@ -919,6 +971,49 @@ h1:focus {
   gap: 0;
 }
 
+/* Practice questions sit on the paper ground; the box colour is a band on the card. */
+.quiz-page {
+  --stage-bg: var(--ground);
+  --stage-fg: var(--ink);
+}
+
+.quiz-page .stage {
+  padding-bottom: 16px;
+}
+
+.quiz-page .stage-body {
+  flex: none;
+  justify-content: flex-start;
+  margin-top: 4px;
+  padding: 0 18px 22px;
+  border: 1px solid var(--card-line);
+  border-radius: 20px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.quiz-page .stage-pill,
+.quiz-page .stage-pill.is-solid {
+  align-self: stretch;
+  margin: 0 -18px 6px;
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 0;
+  background: var(--box);
+  color: var(--on-box);
+  font-size: 14px;
+}
+
+.quiz-page .prompt-headline h1.is-short {
+  font-size: clamp(32px, 10.5vw, 52px);
+}
+
+.quiz-page .sheet {
+  margin-top: 0;
+  padding-top: 4px;
+  border-radius: 0;
+}
+
 .run-page.is-ink {
   --stage-bg: var(--stage-ink);
   --stage-fg: var(--stage-light);
@@ -1150,11 +1245,11 @@ h1:focus {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 64px;
+  min-height: 62px;
   padding: 12px 16px;
-  border: 2px solid transparent;
-  border-radius: 18px;
-  background: var(--chip);
+  border: 1.5px solid var(--outline);
+  border-radius: 16px;
+  background: var(--surface);
   font-size: 18px;
   font-weight: 700;
   text-align: center;
@@ -1170,15 +1265,22 @@ h1:focus {
 }
 
 .choice-button:disabled {
-  background: var(--chip-dim);
+  border-color: var(--hairline);
+  background: none;
   color: var(--muted);
   opacity: 1;
 }
 
-.choice-button.is-correct,
 .choice-button.is-picked {
+  border-color: var(--ink);
   background: var(--ink);
   color: var(--on-ink);
+}
+
+.choice-button.is-correct {
+  border: 2px solid var(--good-line);
+  background: var(--good-bg);
+  color: var(--good-fg);
 }
 
 .choice-button.is-incorrect {
@@ -1230,13 +1332,15 @@ h1:focus {
   margin-inline: auto;
 }
 
-.phrase-help-button {
-  min-height: 48px;
-  color: var(--muted);
+.phrase-help-button,
+.quiz-support-actions > .text-button {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--ink);
   font-size: 15px;
   font-weight: 700;
-  text-decoration: underline dotted;
-  text-underline-offset: 4px;
 }
 
 .phrase-help-term {
@@ -1369,7 +1473,16 @@ h1:focus {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--bad-bg);
+  color: var(--bad-fg);
   animation: rise 240ms var(--ease);
+}
+
+.feedback-panel.is-correct {
+  background: var(--good-bg);
+  color: var(--good-fg);
 }
 
 .feedback-copy {
@@ -1379,6 +1492,9 @@ h1:focus {
 }
 
 .feedback-copy > strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 22px;
   font-weight: 800;
   letter-spacing: -0.01em;
@@ -1392,12 +1508,10 @@ h1:focus {
 .feedback-chosen,
 .feedback-explanation,
 .feedback-copy > span {
-  color: var(--muted);
   font-size: 15px;
 }
 
 .feedback-copy > .feedback-answer {
-  color: var(--ink);
   font-size: 18px;
 }
 
