@@ -3,7 +3,7 @@ import { curriculumById, materialLabelsById } from './data/curriculum'
 import { allCards } from './data/words.ts'
 import { exerciseTargets } from './data/pilot-exercises.ts'
 import { buildAnswerItems } from './data/test-prep-answers.ts'
-import { dateKey, type CardProgress } from './leitner.ts'
+import { dateKey } from './leitner.ts'
 import { ExerciseContext, choiceListClass, promptSizeClass } from './question-view.tsx'
 import { UnitPicker } from './UnitPicker.tsx'
 import {
@@ -102,7 +102,7 @@ function RoundDone({ kicker, firstTry, total, missed, onAgain, onChange }: { kic
 
 const builtSentence = (question: BuildQuestion) => question.item.answer.join(' ')
 
-export function TestPrepScreen({ onMiss }: { progress: Record<string, CardProgress>; onMiss: (progressId: string) => void }) {
+export function TestPrepScreen({ selectedIds: unitIds, masteredIds, onToggleLesson, onMiss }: { selectedIds: readonly string[]; masteredIds: ReadonlySet<string>; onToggleLesson: (id: string) => void; onMiss: (progressId: string) => void }) {
   const [phase, setPhase] = useState<Phase>('pick')
   const [roundKind, setRoundKind] = useState<RoundKind>('recall')
   const [state, setState] = useState<TestPrepState>(() => loadTestPrep())
@@ -119,7 +119,6 @@ export function TestPrepScreen({ onMiss }: { progress: Record<string, CardProgre
   const [placed, setPlaced] = useState<number[]>([])
   const headingRef = useRef<HTMLHeadingElement>(null)
 
-  const unitIds = state.unitIds
   const poolSize = useMemo(() => allCards.filter((card) => unitIds.includes(card.lessonId)).length + exerciseTargets.filter((target) => unitIds.includes(target.lessonId)).length, [unitIds])
   const head = run.queue[FIRST_INDEX]
   const firstAttempt = head !== undefined && !run.repeated.includes(head.id)
@@ -130,10 +129,6 @@ export function TestPrepScreen({ onMiss }: { progress: Record<string, CardProgre
   function commit(next: TestPrepState) {
     setState(next)
     saveTestPrep(next)
-  }
-
-  function toggleUnit(id: string) {
-    commit({ ...state, unitIds: unitIds.includes(id) ? unitIds.filter((unitId) => unitId !== id) : [...unitIds, id] })
   }
 
   function startRecall(round: TestQuestion[]) {
@@ -418,7 +413,7 @@ export function TestPrepScreen({ onMiss }: { progress: Record<string, CardProgre
     <section className="page fill-page testprep-page">
       <div className="headline is-stacked">
         <h1 tabIndex={-1}>{overall === undefined ? 'Ready for the test?' : `${overall}% ready`}</h1>
-        <p>{unitIds.length} {unitIds.length === ONE ? 'unit' : 'units'}, {poolSize} items. Boxes only change when you miss a card you have already practised.</p>
+        <p>{unitIds.length === 0 ? 'Choose units below to start. ' : `${unitIds.length} ${unitIds.length === ONE ? 'unit' : 'units'}, ${poolSize} items. `}Boxes only change when you miss a card you have already practised.</p>
       </div>
       <div className="testprep-units" role="group" aria-label="Readiness by unit">
         {rows.map((unitId) => {
@@ -443,7 +438,7 @@ export function TestPrepScreen({ onMiss }: { progress: Record<string, CardProgre
       </div>
       <details className="unit-details">
         <summary>Change units ({unitIds.length} selected)</summary>
-        <UnitPicker selectedIds={unitIds} onToggle={toggleUnit} />
+        <UnitPicker selectedIds={unitIds} masteredIds={masteredIds} onToggle={onToggleLesson} />
       </details>
       <button type="button" className="button button-primary sticky-cta" onClick={start} disabled={poolSize === 0}>Start {roundKind === 'mock' ? 'mock test' : roundKind === 'build' && buildAvailable ? 'build round' : 'recall round'}</button>
     </section>

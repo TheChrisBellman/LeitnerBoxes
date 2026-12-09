@@ -5,7 +5,6 @@ import { answerDisplayFor, choicesFor, exerciseLabel } from './question-choices.
 import { buildSprintQuestions, sprintCategoryOptions, type SprintCategory } from './sprint.ts'
 
 export const TEST_PREP_STORAGE_KEY = 'leitner-boxes:testprep:v1'
-export const DEFAULT_TEST_UNIT_IDS = ['a-01', 'a-02', 'a-03', 'a-04', 'a-05', 'a-06']
 
 export const RECALL_ROUND_SIZE = 20
 export const MOCK_TEST_SIZE = 40
@@ -41,7 +40,6 @@ export type TestQuestion = {
 }
 
 export type TestPrepState = {
-  unitIds: string[]
   recent: Record<string, boolean[]>
   lastMock?: { score: number; total: number; date: string }
 }
@@ -60,11 +58,7 @@ function browserStorage(): TestPrepStorage | undefined {
 }
 
 function defaultTestPrepState(): TestPrepState {
-  return { unitIds: [...DEFAULT_TEST_UNIT_IDS], recent: {} }
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+  return { recent: {} }
 }
 
 export function loadTestPrep(storage: TestPrepStorage | undefined = browserStorage()): TestPrepState {
@@ -73,7 +67,6 @@ export function loadTestPrep(storage: TestPrepStorage | undefined = browserStora
     const parsed: unknown = JSON.parse(storage?.getItem(TEST_PREP_STORAGE_KEY) ?? 'null')
     if (!parsed || typeof parsed !== 'object') return fallback
     const record = parsed as Record<string, unknown>
-    const unitIds = isStringArray(record.unitIds) && record.unitIds.length > 0 ? record.unitIds : fallback.unitIds
     const recent: Record<string, boolean[]> = {}
     if (record.recent && typeof record.recent === 'object') {
       Object.entries(record.recent).forEach(([unitId, answers]) => {
@@ -84,7 +77,7 @@ export function loadTestPrep(storage: TestPrepStorage | undefined = browserStora
     const lastMock = mock && typeof mock.score === 'number' && typeof mock.total === 'number' && typeof mock.date === 'string'
       ? { score: mock.score, total: mock.total, date: mock.date }
       : undefined
-    return { unitIds, recent, ...(lastMock ? { lastMock } : {}) }
+    return { recent, ...(lastMock ? { lastMock } : {}) }
   } catch {
     return fallback
   }

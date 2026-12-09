@@ -2,11 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { curriculumById, curriculumUnits, materialLabelsById, type CurriculumUnit, type Level } from './data/curriculum'
 import { allExercises } from './data/pilot-exercises'
 import { allCards, allTargets } from './data/words'
-import { ACTIVITY_TYPES, type ActivityType, type PracticeTarget } from './data/types'
+import type { ActivityType, PracticeTarget } from './data/types'
 import {
   BOXES,
   BOX_INTERVALS,
-  activityAvailability,
   buildSessionQuestions,
   dateKey,
   getMasteredLessonIds,
@@ -19,21 +18,21 @@ import {
   shuffle,
   shelfCounts,
   type Box,
-  type MissMode,
   type PracticeMode,
   type PracticeQuestion,
 } from './leitner'
 import { answerDisplayFor, choiceListClass, choicesFor, exerciseLabel, ExerciseContext, promptSizeClass } from './question-view.tsx'
 import { SprintScreen } from './Sprint.tsx'
 import { TestPrepScreen } from './TestPrep.tsx'
-import { clearStoredState, completeStreak, defaultState, loadState, saveState, type CorrectAdvanceMode, type StoredState, type Theme } from './storage'
+import { activityTypesForMode, clearStoredState, completeStreak, defaultState, loadState, saveState, type CorrectAdvanceMode, type StoredState, type Theme } from './storage'
 
 type Screen = 'today' | 'curriculum' | 'quiz' | 'results' | 'sprint' | 'testprep'
-type ViewMode = 'normal' | 'presentation'
 type IconName = 'menu' | 'close' | 'settings' | 'expand' | 'minimize' | 'arrow' | 'arrowLeft' | 'check' | 'chevron' | 'calendar' | 'book' | 'progress' | 'practice' | 'spark' | 'clock' | 'cards' | 'half' | 'cycle' | 'chat' | 'sliders' | 'hash'
 
 type ActiveQuestion = PracticeQuestion & {
   choices: string[]
+  /** A missed card shown again later in the same session. It no longer moves boxes. */
+  secondLook?: boolean
 }
 
 type Feedback = {
@@ -63,12 +62,14 @@ type MissedAnswer = {
   explanation?: string
 }
 
-type PracticePreset = 'noun-gender' | 'numbers' | 'word-meanings' | 'verb-forms' | 'grammar-usage' | 'custom'
-
 const CORRECT_AUTO_ADVANCE_MS = 1600
 const CORRECTION_AUTO_ADVANCE_MS = 4800
 const MENU_CLOSE_MS = 200
 const MENU_CLOSE_REDUCED_MS = 80
+// A missed card comes back this many cards later, once.
+const SECOND_LOOK_GAP = 3
+// From this box up, word and verb cards hide their choices until you have thought of the answer.
+const THINK_FIRST_BOX = 2
 const FRENCH_ACCENTS = ['à', 'â', 'ç', 'é', 'è', 'ê', 'ë', 'î', 'ï', 'ô', 'ù', 'û', 'ü', 'œ'] as const
 
 const levelNames: Record<Level, string> = {
@@ -83,49 +84,14 @@ const levelDescriptions: Record<Level, string> = {
   C: 'Professional themes',
 }
 
-const activityOptions: { type: ActivityType; label: string; description: string }[] = [
-  { type: 'noun-gender', label: 'Noun gender', description: 'Choose masculine or feminine.' },
-  { type: 'numbers', label: 'Numbers', description: 'Build French numbers from word tiles.' },
-  { type: 'vocabulary', label: 'Vocabulary', description: 'Match French words and meanings.' },
-  { type: 'conjugation', label: 'Conjugation', description: 'Present-tense form recall.' },
-  { type: 'grammar', label: 'Grammar', description: 'Use French forms in context.' },
-  { type: 'best-response', label: 'Best response', description: 'Choose the most useful workplace reply.' },
-  { type: 'contextual-cloze', label: 'Fill in the blank', description: 'Complete a sentence in context.' },
-  { type: 'ordered', label: 'Tap to order', description: 'Build a French phrase from word tiles.' },
-  { type: 'correction', label: 'Spot the mistake', description: 'Find the part that needs correction.' },
-  { type: 'reading', label: 'Reading', description: 'Read a passage and answer questions.' },
-  { type: 'transformation', label: 'Rephrase it', description: 'Choose an equivalent expression.' },
-  { type: 'scenario', label: 'Scenario', description: 'Choose the next workplace action.' },
-  { type: 'typed', label: 'Spelling & typing', description: 'Type and spell the French answer.' },
-]
-
-const presetOptions: { id: Exclude<PracticePreset, 'custom'>; label: string; icon: IconName; mode: PracticeMode; types: readonly ActivityType[] }[] = [
-  { id: 'noun-gender', label: 'Noun gender', icon: 'half', mode: 'vocabulary', types: ['noun-gender'] },
-  { id: 'numbers', label: 'Numbers', icon: 'hash', mode: 'mixed', types: ['numbers'] },
-  { id: 'word-meanings', label: 'Word meanings', icon: 'book', mode: 'vocabulary', types: ['vocabulary', 'ordered', 'typed'] },
-  { id: 'verb-forms', label: 'Verb forms', icon: 'cycle', mode: 'conjugation', types: ['conjugation', 'typed'] },
-  { id: 'grammar-usage', label: 'Grammar & usage', icon: 'chat', mode: 'mixed', types: ['grammar', 'contextual-cloze', 'correction', 'transformation', 'best-response', 'scenario'] },
+const styleOptions: { mode: PracticeMode; label: string; note: string; icon: IconName }[] = [
+  { mode: 'mixed', label: 'Everything', note: 'Words, verbs, grammar and reading', icon: 'spark' },
+  { mode: 'vocabulary', label: 'Words', note: 'Meanings and noun gender', icon: 'book' },
+  { mode: 'conjugation', label: 'Verbs', note: 'Present-tense forms', icon: 'cycle' },
 ]
 
 // Pointer travel (px) before a press on a tile becomes a drag instead of a tap.
 const TOKEN_DRAG_THRESHOLD = 6
-
-function activityTypesForMode(mode: PracticeMode): ActivityType[] {
-  if (mode === 'mixed') return [...ACTIVITY_TYPES]
-  return mode === 'vocabulary' ? ['vocabulary', 'ordered', 'typed'] : ['conjugation', 'typed']
-}
-
-function practiceModeForActivityTypes(types: readonly ActivityType[]): PracticeMode {
-  const matches = (preset: readonly ActivityType[]) => types.length === preset.length && preset.every((type) => types.includes(type))
-  if (matches(activityTypesForMode('vocabulary'))) return 'vocabulary'
-  if (matches(activityTypesForMode('conjugation'))) return 'conjugation'
-  return 'mixed'
-}
-
-function practicePresetForSettings(mode: PracticeMode, types: readonly ActivityType[]): PracticePreset {
-  const match = presetOptions.find((preset) => preset.mode === mode && preset.types.length === types.length && preset.types.every((type) => types.includes(type)))
-  return match?.id ?? 'custom'
-}
 
 function activityTypeForQuestion(question: PracticeQuestion): ActivityType {
   if (question.kind === 'number') return 'numbers'
@@ -242,19 +208,15 @@ function TabBar({ screen, onNavigate }: { screen: Screen; onNavigate: (next: Scr
 
 function MenuSheet({
   dailyGoal,
-  missMode,
   correctAdvanceMode,
   onDailyGoalChange,
-  onMissModeChange,
   onCorrectAdvanceModeChange,
   closing,
   onClose,
 }: {
   dailyGoal: number
-  missMode: MissMode
   correctAdvanceMode: CorrectAdvanceMode
   onDailyGoalChange: (value: number) => void
-  onMissModeChange: (value: MissMode) => void
   onCorrectAdvanceModeChange: (value: CorrectAdvanceMode) => void
   closing: boolean
   onClose: () => void
@@ -281,13 +243,6 @@ function MenuSheet({
           <button type="button" className="icon-plain" onClick={onClose} aria-label="Close options" autoFocus>
             <Icon name="close" size={20} />
           </button>
-        </div>
-        <div className="menu-setting">
-          <label htmlFor="miss-mode">On a missed answer</label>
-          <select id="miss-mode" name="miss-mode" autoComplete="off" value={missMode} onChange={(event) => onMissModeChange(event.target.value as MissMode)}>
-            <option value="step-back">Step back one box</option>
-            <option value="full-reset">Return to Box 1</option>
-          </select>
         </div>
         <div className="menu-setting">
           <label htmlFor="correct-advance-mode">After a correct answer</label>
@@ -358,17 +313,12 @@ function TodayScreen({
   masteredSelectedCount,
   dailyGoal,
   practiceMode,
-  activePreset,
-  missMode,
-  enabledActivityTypes,
-  activityCounts,
   selectedCardCount,
   readyCardCount,
   onStart,
   notice,
   onChooseCurriculum,
-  onActivityTypesChange,
-  onPresetChange,
+  onModeChange,
 }: {
   counts: Record<Box, number>
   dueCounts: Record<Box, number>
@@ -377,24 +327,14 @@ function TodayScreen({
   masteredSelectedCount: number
   dailyGoal: number
   practiceMode: PracticeMode
-  activePreset: PracticePreset
-  missMode: MissMode
-  enabledActivityTypes: readonly ActivityType[]
-  activityCounts: Record<ActivityType, number>
   selectedCardCount: number
   readyCardCount: number
   onStart: () => void
   notice: string | null
   onChooseCurriculum: () => void
-  onActivityTypesChange: (value: ActivityType[]) => void
-  onPresetChange: (preset: PracticePreset) => void
+  onModeChange: (mode: PracticeMode) => void
 }) {
-  const [customOpen, setCustomOpen] = useState(activePreset === 'custom')
   const [styleOpen, setStyleOpen] = useState(false)
-
-  useEffect(() => {
-    if (activePreset !== 'custom') setCustomOpen(false)
-  }, [activePreset])
 
   const hasCards = readyCardCount > 0
   const hasFutureCards = queueCounts.future > 0
@@ -402,8 +342,7 @@ function TodayScreen({
   const masteredOnly = activeUnits.length === 0 && masteredSelectedCount > 0
   const selectedUnitCount = activeUnits.length + masteredSelectedCount
   const needsMaterial = activeUnits.length === 0 && !masteredOnly
-  const customActive = activePreset === 'custom' || customOpen
-  const styleLabel = customActive ? 'Custom' : presetOptions.find((preset) => preset.id === activePreset)?.label ?? 'Custom'
+  const styleLabel = styleOptions.find((style) => style.mode === practiceMode)?.label
   const dueTotal = boxTotal(dueCounts)
 
   if (styleOpen) {
@@ -411,35 +350,14 @@ function TodayScreen({
       <section className="page fill-page">
         <PageTitle title="Practice style" onBack={() => setStyleOpen(false)} />
         <div className="tile-grid" role="group" aria-label="Practice styles">
-          {presetOptions.map((preset) => (
-            <button type="button" key={preset.id} className="tile" aria-pressed={activePreset === preset.id && !customOpen} onClick={() => { setCustomOpen(false); onPresetChange(preset.id) }}>
-              <Icon name={preset.icon} size={20} />
-              <strong>{preset.label}</strong>
+          {styleOptions.map((style) => (
+            <button type="button" key={style.mode} className="tile" aria-pressed={practiceMode === style.mode} onClick={() => onModeChange(style.mode)}>
+              <Icon name={style.icon} size={20} />
+              <strong>{style.label}</strong>
+              <small>{style.note}</small>
             </button>
           ))}
-          <button type="button" className="tile" aria-pressed={customActive} onClick={() => setCustomOpen(true)}>
-            <Icon name="sliders" size={20} />
-            <strong>Custom</strong>
-            <small>{plural(enabledActivityTypes.length, 'question type')}</small>
-          </button>
         </div>
-        {customActive && <>
-          <h2 className="section-label">Question types in Custom</h2>
-          <div className="chip-group" role="group" aria-label="Question types">
-            {activityOptions.map(({ type, label, description }) => {
-              const checked = enabledActivityTypes.includes(type)
-              const available = activityCounts[type] ?? 0
-              const unavailable = available === 0
-              return (
-                <label className="chip-check" title={description} key={type}>
-                  <input type="checkbox" aria-label={`${label}, ${available} available`} checked={checked} disabled={(unavailable && !checked) || (checked && enabledActivityTypes.length === 1)} onChange={() => onActivityTypesChange(checked ? enabledActivityTypes.filter((item) => item !== type) : [...enabledActivityTypes, type])} />
-                  <span>{label}</span>
-                  <small>{available}</small>
-                </label>
-              )
-            })}
-          </div>
-        </>}
         <div className="spacer" />
         <button type="button" className="button button-primary" onClick={() => setStyleOpen(false)}>Use {styleLabel}</button>
       </section>
@@ -628,8 +546,6 @@ function QuizScreen({
   onMenu,
   menuOpen,
   menuTriggerRef,
-  viewMode,
-  onTogglePresentation,
 }: {
   question: ActiveQuestion
   currentBox: Box
@@ -646,8 +562,6 @@ function QuizScreen({
   onMenu: () => void
   menuOpen: boolean
   menuTriggerRef: { current: HTMLButtonElement | null }
-  viewMode: ViewMode
-  onTogglePresentation: () => void
 }) {
   const questionHeadingRef = useRef<HTMLHeadingElement>(null)
   const firstChoiceRef = useRef<HTMLButtonElement>(null)
@@ -662,6 +576,7 @@ function QuizScreen({
   const suppressTokenClickRef = useRef(false)
   const [draggedToken, setDraggedToken] = useState<{ tokenIndex: number; x: number; y: number } | null>(null)
   const [phraseHelpOpen, setPhraseHelpOpen] = useState(false)
+  const [choicesShown, setChoicesShown] = useState(false)
 
   useEffect(() => {
     // The page scrolls inside main, so a new card has to be sent back to the top by hand.
@@ -675,6 +590,7 @@ function QuizScreen({
     accentPointerHandledRef.current = false
     setSelectedTokenIndexes([])
     setPhraseHelpOpen(false)
+    setChoicesShown(false)
     const indexes = (question.tokens ?? []).map((_, tokenIndex) => tokenIndex)
     setTokenOrder(indexes.length > 1 ? [...indexes.slice(1), indexes[0]] : indexes)
     if (!repairing) return
@@ -873,7 +789,9 @@ function QuizScreen({
   const stageBox = feedback?.nextBox ?? currentBox
   const doneCount = index + (feedback?.correct ? 1 : 0)
   const isChoiceFormat = question.format === 'choice' || question.format === 'cloze' || question.format === 'correction'
-  const canSkip = !feedback && !repairing
+  const canSkip = !feedback && !repairing && !question.secondLook
+  // Plain word and verb cards past Box 1: recall the answer before the choices appear. No typing needed.
+  const thinkFirst = isChoiceFormat && !feedback && !repairing && !choicesShown && currentBox >= THINK_FIRST_BOX && !question.exercise && !question.vocabularyPractice
   const skipButton = canSkip && <button type="button" className="button button-secondary" onClick={onSkip}>Skip</button>
 
   return (
@@ -885,21 +803,18 @@ function QuizScreen({
             {Array.from({ length: total }, (_, segment) => <i key={segment} className={segment < doneCount ? 'is-done' : segment === index ? 'is-current' : ''} />)}
           </div>
           <span className="stage-count">{index + 1}/{total}</span>
-          <button type="button" className="icon-plain presentation-button" onClick={onTogglePresentation} aria-pressed={viewMode === 'presentation'} aria-label={viewMode === 'presentation' ? 'Exit presentation mode' : 'Enter presentation mode'}>
-            <Icon name={viewMode === 'presentation' ? 'minimize' : 'expand'} size={18} />
-          </button>
-          {viewMode !== 'presentation' && <button ref={menuTriggerRef} type="button" className="icon-plain" onClick={onMenu} aria-label="Open session options" aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls="app-menu">
+          <button ref={menuTriggerRef} type="button" className="icon-plain" onClick={onMenu} aria-label="Open session options" aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls="app-menu">
             <Icon name="settings" size={18} />
-          </button>}
+          </button>
         </div>
         <div key={question.card.id} className="stage-body">
-          {feedback?.stage === 'first'
+          {feedback?.stage === 'first' && !question.secondLook
             ? <span className="stage-pill is-solid">{boxMoveLabel(feedback)}</span>
-            : <span className="stage-pill">Box {currentBox}</span>}
+            : <span className="stage-pill">{question.secondLook ? 'Second look' : `Box ${currentBox}`}</span>}
           <span className="visually-hidden">{questionLabel}</span>
           <ExerciseContext question={question} />
           {question.exercise?.kind === 'contextual-cloze' && <span className="prompt-task-label">Complete the French sentence</span>}
-          {question.exercise?.kind !== 'scenario' && <p className="stage-instruction">{questionInstruction}</p>}
+          {question.exercise?.kind !== 'scenario' && <p className="stage-instruction">{thinkFirst ? 'Say the answer in your head, then show the choices.' : questionInstruction}</p>}
           <div className="prompt-headline">
             <h1 ref={questionHeadingRef} tabIndex={-1} lang={question.promptLanguage} className={promptSizeClass(question.prompt)}>{question.prompt}</h1>
             {question.card.kind === 'conjugation' && question.format !== 'cloze' && <span className="conjugation-person">{question.card.person}</span>}
@@ -918,7 +833,16 @@ function QuizScreen({
                   ? `Choose the form that matches ${question.card.person}.`
                   : 'Choose the answer again without looking at the correction.'}</span>
         </div>}
-        {isChoiceFormat && <div className={choiceListClass(question.choices.map((choice) => question.choiceLabels?.[choice] ?? choice))} role="group" aria-label={answerGroupLabel}>
+        {thinkFirst && <>
+          <div className={`${choiceListClass(question.choices.map((choice) => question.choiceLabels?.[choice] ?? choice))} is-covered`} role="img" aria-label="Choices are covered">
+            {question.choices.map((choice) => <div key={choice} />)}
+          </div>
+          <div className="action-row">
+            <button type="button" className="button button-secondary" onClick={() => onAnswer('')}>I blanked</button>
+            <button key={question.card.id} type="button" className="button button-primary" autoFocus onClick={() => setChoicesShown(true)}>Show choices</button>
+          </div>
+        </>}
+        {isChoiceFormat && !thinkFirst && <div className={choiceListClass(question.choices.map((choice) => question.choiceLabels?.[choice] ?? choice))} role="group" aria-label={answerGroupLabel}>
           {question.choices.map((choice, choiceIndex) => {
             const choiceLabel = question.choiceLabels?.[choice] ?? choice
             const isCorrect = Boolean(feedback?.correct || feedback?.stage === 'repair') && feedback?.answer === choice
@@ -962,7 +886,7 @@ function QuizScreen({
             <button type="button" className="button button-primary" onClick={submitArrangedAnswer} disabled={!canCheckArranged}>Check</button>
           </div>}
         </div>}
-        {canSkip && (isChoiceFormat || answerHint) && <div className="quiz-support-actions">
+        {canSkip && !thinkFirst && (isChoiceFormat || answerHint) && <div className="quiz-support-actions">
           {isChoiceFormat && <button type="button" className="text-button" onClick={onSkip}>Skip</button>}
           {answerHint && answerHintId && <AnswerHintPopover hint={answerHint} id={answerHintId} open={phraseHelpOpen} onToggle={() => setPhraseHelpOpen((open) => !open)} />}
         </div>}
@@ -1048,7 +972,7 @@ export default function App() {
   const [sessionLessonIds, setSessionLessonIds] = useState<string[]>([])
   const [focusedSession, setFocusedSession] = useState(false)
   const [sessionMode, setSessionMode] = useState<PracticeMode>('mixed')
-  const [sessionActivityTypes, setSessionActivityTypes] = useState<ActivityType[]>([...ACTIVITY_TYPES])
+  const [sessionActivityTypes, setSessionActivityTypes] = useState<ActivityType[]>(() => activityTypesForMode('mixed'))
   const [sessionStartProgress, setSessionStartProgress] = useState<StoredState['progress']>({})
   const [sessionIndex, setSessionIndex] = useState(0)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
@@ -1058,8 +982,6 @@ export default function App() {
   const [results, setResults] = useState<(SessionStats & { box5Count: number; missedAnswers: MissedAnswer[] }) | null>(null)
   const [missedAnswers, setMissedAnswers] = useState<MissedAnswer[]>([])
   const [notice, setNotice] = useState<string | null>(null)
-  const [viewMode, setViewMode] = useState<ViewMode>('normal')
-  const presentationFullscreen = useRef(false)
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const menuCloseTimerRef = useRef<number | null>(null)
   const previousScreenRef = useRef<Screen>(screen)
@@ -1099,26 +1021,6 @@ export default function App() {
     }
   }, [])
 
-  useEffect(() => {
-    const onFullscreenChange = () => {
-      if (document.fullscreenElement || !presentationFullscreen.current) return
-      presentationFullscreen.current = false
-      setViewMode('normal')
-    }
-    document.addEventListener('fullscreenchange', onFullscreenChange)
-    return () => document.removeEventListener('fullscreenchange', onFullscreenChange)
-  }, [])
-
-  useEffect(() => {
-    if (screen === 'quiz') return
-    presentationFullscreen.current = false
-    setViewMode('normal')
-    if (document.fullscreenElement) {
-      const exit = document.exitFullscreen?.()
-      if (exit) void exit.catch(() => {})
-    }
-  }, [screen])
-
   useEffect(() => () => {
     if (menuCloseTimerRef.current !== null) window.clearTimeout(menuCloseTimerRef.current)
   }, [])
@@ -1128,10 +1030,8 @@ export default function App() {
   const activeLessonIds = useMemo(() => state.selectedLessonIds.filter((id) => !masteredLessonIds.has(id)), [masteredLessonIds, state.selectedLessonIds])
   const queueCounts = useMemo(() => getQueueCounts(allTargets, state.progress, activeLessonIds, today, state.practiceMode, state.enabledActivityTypes, masteredSelectedLessonIds), [activeLessonIds, masteredSelectedLessonIds, state.enabledActivityTypes, state.progress, state.practiceMode, today])
   const readyCardCount = useMemo(() => queueCards(allTargets, state.progress, activeLessonIds, today, state.dailyGoal, { mode: state.practiceMode, maxNewCards: state.dailyGoal, activityTypes: state.enabledActivityTypes, masteredLessonIds: masteredSelectedLessonIds }).length, [activeLessonIds, masteredSelectedLessonIds, state.dailyGoal, state.enabledActivityTypes, state.practiceMode, state.progress, today])
-  const activityCounts = useMemo(() => activityAvailability(allTargets, state.selectedLessonIds, 'mixed'), [state.selectedLessonIds])
   const activeUnits = useMemo(() => activeLessonIds.map((id) => curriculumById.get(id)).filter((unit): unit is CurriculumUnit => Boolean(unit)), [activeLessonIds])
   const sprintCards = useMemo(() => allCards.filter((card) => state.selectedLessonIds.includes(card.lessonId)), [state.selectedLessonIds])
-  const activePreset = useMemo(() => practicePresetForSettings(state.practiceMode, state.enabledActivityTypes), [state.enabledActivityTypes, state.practiceMode])
   const unitCardCounts = useMemo(() => allTargets.reduce<Record<string, number>>((counts, card) => {
     if (cardMatchesMode(card, state.practiceMode, state.enabledActivityTypes)) counts[card.lessonId] = (counts[card.lessonId] ?? 0) + 1
     return counts
@@ -1195,27 +1095,6 @@ export default function App() {
     }, duration)
   }
 
-  function exitPresentationMode() {
-    setViewMode('normal')
-    presentationFullscreen.current = false
-    if (typeof document === 'undefined' || !document.fullscreenElement) return
-    const exit = document.exitFullscreen?.()
-    if (exit) void exit.catch(() => {})
-  }
-
-  function togglePresentationMode() {
-    if (viewMode === 'presentation') {
-      exitPresentationMode()
-      return
-    }
-    setViewMode('presentation')
-    if (typeof document === 'undefined') return
-    const request = document.documentElement.requestFullscreen?.()
-    if (!request) return
-    presentationFullscreen.current = true
-    void request.catch(() => { presentationFullscreen.current = false })
-  }
-
   function navigate(next: Screen) {
     focusMainOnNavigationRef.current = true
     if (next === 'results') setResults(null)
@@ -1249,7 +1128,6 @@ export default function App() {
     setRepairContext(null)
     setSessionStats({ total: nextQueue.length, correct: 0, promotions: 0, misses: 0, repairs: 0, skipped: 0 })
     setMissedAnswers([])
-    setViewMode('normal')
     setNotice(null)
     setScreen('quiz')
     closeMenuImmediately()
@@ -1286,7 +1164,18 @@ export default function App() {
     if (!currentQuestion || feedback || repairing) return
     const correct = responseIsCorrect(currentQuestion, choice)
     const cardId = currentQuestion.card.id
-    const result = scheduleAnswer(state.progress[cardId], correct, dateKey(), state.missMode)
+    if (currentQuestion.secondLook) {
+      // Practice only: the miss already moved the card, so this answer changes no box and no score.
+      const box = state.progress[cardId]?.box ?? 1
+      setFeedback({ correct, answer: currentQuestion.answer, selectedChoice: choice, previousBox: box, nextBox: box, stage: 'first' })
+      return
+    }
+    const later = session.length - sessionIndex - 1
+    if (!correct && later > 0) {
+      const at = sessionIndex + 1 + Math.min(SECOND_LOOK_GAP, later)
+      setSession((current) => [...current.slice(0, at), { ...currentQuestion, choices: shuffle(currentQuestion.choices), secondLook: true }, ...current.slice(at)])
+    }
+    const result = scheduleAnswer(state.progress[cardId], correct, dateKey())
     const nextState: StoredState = { ...state, progress: { ...state.progress, [cardId]: result.progress } }
     commitState(nextState)
     setFeedback({ correct, answer: currentQuestion.answer, selectedChoice: choice, previousBox: result.previousBox, nextBox: result.nextBox, stage: 'first' })
@@ -1301,9 +1190,9 @@ export default function App() {
     setSessionStats((current) => ({ ...current, correct: current.correct + (correct ? 1 : 0), promotions: current.promotions + (result.promoted ? 1 : 0), misses: current.misses + (result.missed ? 1 : 0) }))
   }
 
-  // Test prep: a first-attempt miss on a card that already has progress sends it back to Box 1. Unseen cards stay unseen.
+  // Test prep: a first-attempt miss on a card that already has progress steps it back one box. Unseen cards stay unseen.
   function recordTestPrepMiss(id: string) {
-    updateState((previous) => previous.progress[id] ? { ...previous, progress: { ...previous.progress, [id]: scheduleAnswer(previous.progress[id], false, dateKey(), 'full-reset').progress } } : previous)
+    updateState((previous) => previous.progress[id] ? { ...previous, progress: { ...previous.progress, [id]: scheduleAnswer(previous.progress[id], false, dateKey()).progress } } : previous)
   }
 
   function beginRepair() {
@@ -1378,7 +1267,6 @@ export default function App() {
   }
 
   function exitSession() {
-    exitPresentationMode()
     setFeedback(null)
     setRepairing(false)
     setRepairContext(null)
@@ -1389,27 +1277,9 @@ export default function App() {
     updateState((previous) => ({ ...previous, dailyGoal: value }))
   }
 
-  function updateActivityTypes(values: ActivityType[]) {
-    const enabledActivityTypes = ACTIVITY_TYPES.filter((type) => values.includes(type))
-    if (enabledActivityTypes.length === 0) return
+  function updateMode(mode: PracticeMode) {
+    updateState((previous) => ({ ...previous, practiceMode: mode, enabledActivityTypes: activityTypesForMode(mode) }))
     setNotice(null)
-    updateState((previous) => ({
-      ...previous,
-      practiceMode: practiceModeForActivityTypes(enabledActivityTypes),
-      enabledActivityTypes,
-    }))
-  }
-
-  function updatePreset(preset: PracticePreset) {
-    if (preset === 'custom') return
-    const selected = presetOptions.find((option) => option.id === preset)
-    if (!selected) return
-    updateState((previous) => ({ ...previous, practiceMode: selected.mode, enabledActivityTypes: [...selected.types] }))
-    setNotice(null)
-  }
-
-  function updateMissMode(value: MissMode) {
-    updateState((previous) => ({ ...previous, missMode: value }))
   }
 
   function updateCorrectAdvanceMode(value: CorrectAdvanceMode) {
@@ -1434,8 +1304,8 @@ export default function App() {
     setSession([])
     setSessionLessonIds([])
     setFocusedSession(false)
-    setSessionMode('vocabulary')
-    setSessionActivityTypes(['vocabulary', 'ordered', 'typed'])
+    setSessionMode('mixed')
+    setSessionActivityTypes(activityTypesForMode('mixed'))
     setSessionIndex(0)
     setFeedback(null)
     setRepairing(false)
@@ -1508,22 +1378,22 @@ export default function App() {
   function renderScreen() {
     const hasMoreCards = sessionQueueCounts.overdue + sessionQueueCounts.due + sessionQueueCounts.newCards > 0
     if (screen === 'curriculum') return <CurriculumScreen selectedIds={activeLessonIds} masteredIds={masteredLessonIds} masteredSelectedCount={masteredSelectedLessonIds.size} selectedCardCount={selectedCardCount} practiceMode={state.practiceMode} unitCardCounts={unitCardCounts} onToggleLesson={toggleLesson} onToggleLevel={toggleLevel} onBack={() => setScreen('today')} />
-    if (screen === 'quiz' && currentQuestion) return <QuizScreen question={currentQuestion} currentBox={state.progress[currentQuestion.card.id]?.box ?? 1} index={sessionIndex} total={session.length} feedback={feedback} repairing={repairing} onAnswer={handleAnswer} onStartRepair={beginRepair} onContinue={continueSession} advanceMode={state.correctAdvanceMode} onSkip={skipCurrentCard} onExit={exitSession} onMenu={openMenu} menuOpen={menuOpen} menuTriggerRef={menuTriggerRef} viewMode={viewMode} onTogglePresentation={togglePresentationMode} />
+    if (screen === 'quiz' && currentQuestion) return <QuizScreen question={currentQuestion} currentBox={state.progress[currentQuestion.card.id]?.box ?? 1} index={sessionIndex} total={session.length} feedback={feedback} repairing={repairing} onAnswer={handleAnswer} onStartRepair={beginRepair} onContinue={continueSession} advanceMode={state.correctAdvanceMode} onSkip={skipCurrentCard} onExit={exitSession} onMenu={openMenu} menuOpen={menuOpen} menuTriggerRef={menuTriggerRef} />
     if (screen === 'sprint') return <SprintScreen selectedCards={sprintCards} selectedIds={state.selectedLessonIds} masteredIds={masteredLessonIds} onToggleLesson={toggleLesson} />
-    if (screen === 'testprep') return <TestPrepScreen progress={state.progress} onMiss={recordTestPrepMiss} />
+    if (screen === 'testprep') return <TestPrepScreen selectedIds={state.selectedLessonIds} masteredIds={masteredLessonIds} onToggleLesson={toggleLesson} onMiss={recordTestPrepMiss} />
     if (screen === 'results') return results ? <ResultsScreen results={results} shelf={sessionShelf} startShelf={sessionStartShelf} hasMoreCards={hasMoreCards} onDone={() => setScreen('today')} onKeepGoing={() => startSession(sessionLessonIds)} /> : <ProgressionOverviewScreen state={state} shelf={shelf} unitShelves={unitShelves} onThemeChange={updateTheme} onResetLocalData={resetLocalData} onMenu={openMenu} menuOpen={menuOpen} menuTriggerRef={menuTriggerRef} />
-    return <TodayScreen counts={shelf} dueCounts={dueShelf} queueCounts={queueCounts} activeUnits={activeUnits} masteredSelectedCount={masteredSelectedLessonIds.size} dailyGoal={state.dailyGoal} practiceMode={state.practiceMode} activePreset={activePreset} missMode={state.missMode} enabledActivityTypes={state.enabledActivityTypes} activityCounts={activityCounts} selectedCardCount={selectedCardCount} readyCardCount={readyCardCount} onStart={() => startSession()} notice={notice} onChooseCurriculum={() => setScreen('curriculum')} onActivityTypesChange={updateActivityTypes} onPresetChange={updatePreset} />
+    return <TodayScreen counts={shelf} dueCounts={dueShelf} queueCounts={queueCounts} activeUnits={activeUnits} masteredSelectedCount={masteredSelectedLessonIds.size} dailyGoal={state.dailyGoal} practiceMode={state.practiceMode} selectedCardCount={selectedCardCount} readyCardCount={readyCardCount} onStart={() => startSession()} notice={notice} onChooseCurriculum={() => setScreen('curriculum')} onModeChange={updateMode} />
   }
 
   const showTabs = screen !== 'quiz' && !(screen === 'results' && results)
   return (
-    <div className={`app-shell ${viewMode === 'presentation' && screen === 'quiz' ? 'is-presentation' : ''}`}>
+    <div className="app-shell">
       <div className="app-view" inert={menuOpen}>
         <a className="skip-link" href="#main-content">Skip to practice</a>
         <main id="main-content" className="app-content" tabIndex={-1}>{renderScreen()}</main>
         {showTabs && <TabBar screen={screen} onNavigate={navigate} />}
       </div>
-      {menuOpen && <MenuSheet dailyGoal={state.dailyGoal} missMode={state.missMode} correctAdvanceMode={state.correctAdvanceMode} onDailyGoalChange={updateDailyGoal} onMissModeChange={updateMissMode} onCorrectAdvanceModeChange={updateCorrectAdvanceMode} closing={menuClosing} onClose={closeMenu} />}
+      {menuOpen && <MenuSheet dailyGoal={state.dailyGoal} correctAdvanceMode={state.correctAdvanceMode} onDailyGoalChange={updateDailyGoal} onCorrectAdvanceModeChange={updateCorrectAdvanceMode} closing={menuClosing} onClose={closeMenu} />}
     </div>
   )
 }

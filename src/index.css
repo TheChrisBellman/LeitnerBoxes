@@ -1660,34 +1660,6 @@ details[open] > summary.row .icon {
   font-weight: 700;
 }
 
-/* ---------- Presentation mode: same screen, sized for a shared display ---------- */
-
-.is-presentation {
-  --column: 960px;
-}
-
-.is-presentation .prompt-headline h1 {
-  font-size: clamp(48px, 7vw, 96px);
-}
-
-.is-presentation .prompt-headline h1.is-short {
-  font-size: clamp(64px, 11vw, 144px);
-}
-
-.is-presentation .prompt-headline h1.is-long {
-  font-size: clamp(28px, 3.6vw, 48px);
-}
-
-.is-presentation .stage-instruction,
-.is-presentation .exercise-context {
-  font-size: clamp(18px, 2vw, 26px);
-}
-
-.is-presentation .choice-button {
-  min-height: clamp(84px, 12vh, 132px);
-  font-size: clamp(18px, 2.2vw, 30px);
-}
-
 /* ---------- Wider screens ---------- */
 
 @media (min-width: 720px) {

@@ -39,10 +39,10 @@ export function defaultState(): StoredState {
     version: STORAGE_VERSION,
     theme: 'light',
     dailyGoal: 12,
-    practiceMode: 'vocabulary',
+    practiceMode: 'mixed',
     missMode: 'step-back',
     correctAdvanceMode: 'automatic',
-    enabledActivityTypes: ['vocabulary', 'ordered', 'typed'],
+    enabledActivityTypes: activityTypesForMode('mixed'),
     selectedLessonIds: [],
     progress: {},
     streak: { count: 0 },
@@ -92,9 +92,10 @@ function isActivityTypes(value: unknown): value is ActivityType[] {
   return Array.isArray(value) && value.length > 0 && new Set(value).size === value.length && value.every(isActivityType)
 }
 
-function activityTypesForMode(mode: PracticeMode): ActivityType[] {
-  if (mode === 'mixed') return [...ACTIVITY_TYPES]
-  return mode === 'vocabulary' ? ['vocabulary', 'ordered', 'typed'] : ['conjugation', 'typed']
+/** The question types each practice style asks. No style asks for typing. */
+export function activityTypesForMode(mode: PracticeMode): ActivityType[] {
+  if (mode === 'mixed') return ACTIVITY_TYPES.filter((type) => type !== 'typed')
+  return mode === 'vocabulary' ? ['vocabulary', 'noun-gender'] : ['conjugation']
 }
 
 function isStateFields(value: Record<string, unknown>): boolean {
@@ -154,8 +155,8 @@ function sanitizeState(state: StoredState): StoredState {
           : item]
       }),
   )
-  const enabledActivityTypes = [...new Set(state.enabledActivityTypes.filter(isActivityType))]
-  return { ...state, selectedLessonIds, progress, enabledActivityTypes: enabledActivityTypes.length > 0 ? enabledActivityTypes : [...ACTIVITY_TYPES] }
+  // The style alone decides the question types, and a miss always steps back one box; older saved choices are dropped.
+  return { ...state, selectedLessonIds, progress, missMode: 'step-back', enabledActivityTypes: activityTypesForMode(state.practiceMode) }
 }
 
 function browserStorage(): StorageLike | undefined {

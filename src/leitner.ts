@@ -8,6 +8,7 @@ export type Box = 1 | 2 | 3 | 4 | 5
 export type PracticeMode = 'mixed' | 'vocabulary' | 'conjugation'
 export type MissMode = 'step-back' | 'full-reset'
 export const MAX_NEW_CARDS_PER_SESSION = 4
+const MIN_VOCABULARY_TILES = 4
 
 export type MaintenanceStep = 0 | 1 | 2
 
@@ -803,7 +804,8 @@ export function activityTypesForTarget(card: SchedulableCard): ActivityType[] {
   if (!french) return types
   if (nounGenderFor(french)) types.push('noun-gender')
   if (isFrenchTypedAnswer(french)) types.push('typed')
-  if (arrangementTokens(french)) types.push('ordered')
+  // Two or three tiles with no traps is close to a coin flip, so short phrases stay multiple choice.
+  if ((arrangementTokens(french)?.length ?? 0) >= MIN_VOCABULARY_TILES) types.push('ordered')
   return types
 }
 
