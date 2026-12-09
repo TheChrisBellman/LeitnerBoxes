@@ -349,7 +349,7 @@ function TodayScreen({
     return (
       <section className="page fill-page">
         <PageTitle title="Practice style" onBack={() => setStyleOpen(false)} />
-        <div className="tile-grid" role="group" aria-label="Practice styles">
+        <div className="tile-grid" style={{ gridTemplateColumns: "1fr" }} role="group" aria-label="Practice styles">
           {styleOptions.map((style) => (
             <button type="button" key={style.mode} className="tile" aria-pressed={practiceMode === style.mode} onClick={() => onModeChange(style.mode)}>
               <Icon name={style.icon} size={20} />
