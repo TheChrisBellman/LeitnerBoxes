@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import type { PracticeQuestion } from './leitner.ts'
 
 export { answerDisplayFor, choicesFor, exerciseLabel } from './question-choices.ts'
@@ -47,6 +48,17 @@ export function ExerciseContext({ question }: { question: PracticeQuestion }) {
 const GRID_CHOICE_MAX_CHARS = 24
 const SHORT_PROMPT_MAX_CHARS = 14
 const LONG_PROMPT_MIN_CHARS = 48
+
+// After the reveal, each gap in the sentence shows the answer, highlighted.
+export function FilledPrompt({ question }: { question: PracticeQuestion }) {
+  // Alternative forms are split on a slash: "suis / es" gives two fills; "d’ici" stays one.
+  const fills = question.answer.split('/').map((form) => form.trim())
+  // A gap is three or more underscores: matches "___" and "_____", not "_" or "__".
+  // https://regex101.com/?regex=_%7B3%2C%7D&testString=___%20_____%20_%20__&flags=g
+  return question.prompt.split(/_{3,}/).map((text, index) => (
+    <Fragment key={index}>{index > 0 && <mark className="blank-answer">{fills[index - 1] ?? fills[0]}</mark>}{text}</Fragment>
+  ))
+}
 
 export const promptSizeClass = (prompt: string) => prompt.length <= SHORT_PROMPT_MAX_CHARS ? 'is-short' : prompt.length >= LONG_PROMPT_MIN_CHARS ? 'is-long' : undefined
 

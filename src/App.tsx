@@ -21,7 +21,7 @@ import {
   type PracticeMode,
   type PracticeQuestion,
 } from './leitner'
-import { answerDisplayFor, choiceListClass, choicesFor, exerciseLabel, ExerciseContext, promptSizeClass } from './question-view.tsx'
+import { answerDisplayFor, choiceListClass, choicesFor, exerciseLabel, ExerciseContext, FilledPrompt, promptSizeClass } from './question-view.tsx'
 import { SprintScreen } from './Sprint.tsx'
 import { TestPrepScreen } from './TestPrep.tsx'
 import { activityTypesForMode, clearStoredState, completeStreak, defaultState, loadState, saveState, type CorrectAdvanceMode, type StoredState, type Theme } from './storage'
@@ -835,7 +835,7 @@ function QuizScreen({
           {question.exercise?.kind === 'contextual-cloze' && <span className="prompt-task-label">Complete the French sentence</span>}
           {question.exercise?.kind !== 'scenario' && <p className="stage-instruction">{thinkFirst ? 'Say the answer in your head, then show the choices.' : questionInstruction}</p>}
           <div className="prompt-headline">
-            <h1 ref={questionHeadingRef} tabIndex={-1} lang={question.promptLanguage} className={promptSizeClass(question.prompt)}>{question.prompt}</h1>
+            <h1 ref={questionHeadingRef} tabIndex={-1} lang={question.promptLanguage} className={promptSizeClass(question.prompt)}>{feedback && (feedback.correct || feedback.stage === 'repair') ? <FilledPrompt question={question} /> : question.prompt}</h1>
             {question.card.kind === 'conjugation' && question.format !== 'cloze' && <span className="conjugation-person">{question.card.person}</span>}
           </div>
         </div>

@@ -1879,3 +1879,13 @@ details[open] > summary.row .icon {
     transition-duration: 1ms !important;
   }
 }
+
+/* Revealed answer inside the sentence gap */
+.blank-answer {
+  padding: 0 0.18em;
+  border-radius: 0.2em;
+  background: var(--good-bg);
+  color: var(--good-fg);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
