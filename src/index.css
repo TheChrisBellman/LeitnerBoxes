@@ -962,26 +962,33 @@ h1:focus {
 
 /* ---------- Question stage and answer sheet ---------- */
 
+/* Every round sits on the paper ground; its colour is a band on the question card. */
 .quiz-page,
 .run-page {
-  --stage-bg: var(--box);
-  --stage-fg: var(--on-box);
+  --stage-bg: var(--ground);
+  --stage-fg: var(--ink);
+  --band: var(--box);
+  --band-fg: var(--on-box);
   max-width: none;
   padding: 0;
   gap: 0;
 }
 
-/* Practice questions sit on the paper ground; the box colour is a band on the card. */
-.quiz-page {
-  --stage-bg: var(--ground);
-  --stage-fg: var(--ink);
+.run-page.is-ink {
+  --band: var(--stage-ink);
+  --band-fg: var(--stage-light);
 }
 
-.quiz-page .stage {
+.run-page.is-neutral {
+  --band: var(--stage-neutral);
+  --band-fg: var(--stage-dark);
+}
+
+.page > .stage {
   padding-bottom: 16px;
 }
 
-.quiz-page .stage-body {
+.stage .stage-body {
   flex: none;
   justify-content: flex-start;
   margin-top: 4px;
@@ -992,36 +999,30 @@ h1:focus {
   overflow: hidden;
 }
 
-.quiz-page .stage-pill,
-.quiz-page .stage-pill.is-solid {
+/* Sprint and Test have no box pill, so their label is the band. */
+.stage .stage-pill,
+.stage .stage-pill.is-solid,
+.run-page .stage-instruction {
+  order: -1;
   align-self: stretch;
   margin: 0 -18px 6px;
   padding: 9px 18px;
   border: 0;
   border-radius: 0;
-  background: var(--box);
-  color: var(--on-box);
+  background: var(--band);
+  color: var(--band-fg);
   font-size: 14px;
+  font-weight: 700;
 }
 
-.quiz-page .prompt-headline h1.is-short {
+.stage .prompt-headline h1.is-short {
   font-size: clamp(32px, 10.5vw, 52px);
 }
 
-.quiz-page .sheet {
+.stage + .sheet {
   margin-top: 0;
   padding-top: 4px;
   border-radius: 0;
-}
-
-.run-page.is-ink {
-  --stage-bg: var(--stage-ink);
-  --stage-fg: var(--stage-light);
-}
-
-.run-page.is-neutral {
-  --stage-bg: var(--stage-neutral);
-  --stage-fg: var(--stage-dark);
 }
 
 .stage {
@@ -1545,7 +1546,7 @@ h1:focus {
 
 .sprint-clock.is-low strong,
 .sprint-penalty {
-  color: var(--box-2);
+  color: var(--bad-fg);
 }
 
 .sprint-penalty {
@@ -1566,19 +1567,15 @@ h1:focus {
 .sprint-timer-track {
   height: 10px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--chip);
   overflow: hidden;
 }
 
 .sprint-timer-fill {
   height: 100%;
   border-radius: 10px;
-  background: var(--box-2);
+  background: var(--ink);
   transition: width 100ms linear;
-}
-
-.is-ink .stage-instruction {
-  color: #d9d2e0;
 }
 
 /* ---------- Results ---------- */
