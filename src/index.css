@@ -188,7 +188,7 @@ h1:focus {
   width: 100%;
   max-width: var(--column);
   margin-inline: auto;
-  padding: 20px var(--gutter) 16px;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) var(--gutter) 16px;
 }
 
 .spacer {
@@ -883,6 +883,23 @@ h1:focus {
   cursor: pointer;
 }
 
+/* display: flex drops the native disclosure arrow, so draw one. */
+.unit-details summary::after,
+.missed-recap summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin-left: 10px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.unit-details[open] > summary::after,
+.missed-recap[open] > summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
 .unit-details[open] {
   gap: 12px;
 }
@@ -917,7 +934,7 @@ h1:focus {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 12px max(20px, calc((100% - var(--column)) / 2 + 20px)) 44px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) max(20px, calc((100% - var(--column)) / 2 + 20px)) 44px;
   background: var(--stage-bg);
   color: var(--stage-fg);
   transition: background-color 320ms var(--ease);
@@ -1379,6 +1396,11 @@ h1:focus {
   font-size: 15px;
 }
 
+.feedback-copy > .feedback-answer {
+  color: var(--ink);
+  font-size: 18px;
+}
+
 /* ---------- Sprint round ---------- */
 
 .sprint-hud {
@@ -1450,7 +1472,12 @@ h1:focus {
 .results-page,
 .me-page {
   gap: 18px;
-  padding-top: 28px;
+  padding-top: calc(28px + env(safe-area-inset-top, 0px));
+}
+
+/* Results hides the tab bar, so it clears the home indicator itself. */
+.results-page {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
 .result-head {
@@ -1689,6 +1716,13 @@ details[open] > summary.row .icon {
 }
 
 /* ---------- Wider screens ---------- */
+
+/* Presentation mode is for shared displays; phones do not get the button. */
+@media (max-width: 719px) {
+  .presentation-button {
+    display: none;
+  }
+}
 
 @media (min-width: 720px) {
   .page:not(.quiz-page, .run-page) {

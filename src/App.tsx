@@ -441,7 +441,7 @@ function TodayScreen({
           </div>
         </>}
         <div className="spacer" />
-        <button type="button" className="button button-primary" onClick={() => setStyleOpen(false)}>Use {styleLabel}</button>
+        <button type="button" className="button button-primary sticky-cta" onClick={() => setStyleOpen(false)}>Use {styleLabel}</button>
       </section>
     )
   }
@@ -677,10 +677,16 @@ function QuizScreen({
     setPhraseHelpOpen(false)
     const indexes = (question.tokens ?? []).map((_, tokenIndex) => tokenIndex)
     setTokenOrder(indexes.length > 1 ? [...indexes.slice(1), indexes[0]] : indexes)
+  }, [question.card.id, question.format, question.tokens])
+
+  // Clear the answer only when a retry starts; a correct retry keeps its answer on screen.
+  useEffect(() => {
     if (!repairing) return
+    setTypedAnswer('')
+    setSelectedTokenIndexes([])
     if (question.format === 'typed') typedInputRef.current?.focus({ preventScroll: true })
     else if (question.format === 'choice' || question.format === 'cloze' || question.format === 'correction') firstChoiceRef.current?.focus({ preventScroll: true })
-  }, [question.card.id, question.format, question.tokens, repairing])
+  }, [question.format, repairing])
 
   const questionLabel = question.kind === 'number' ? 'Numbers · Build the number' : question.vocabularyPractice === 'noun-gender' ? 'Noun gender' : exerciseLabel(question) ?? (question.vocabularyPractice === 'recognition'
     ? 'Grammar · Recognition'
@@ -909,14 +915,14 @@ function QuizScreen({
       <div className="sheet">
         {repairing && <div className="repair-prompt" role="status" aria-live="polite">
           <span>{question.format === 'typed'
-            ? 'Type the answer again without looking at the correction.'
+            ? 'Try once more: type the answer again.'
             : question.format === 'arrange'
-              ? 'Build the answer again without looking at the correction.'
+              ? 'Try once more: build the answer again.'
               : question.exercise?.kind === 'correction'
                 ? 'Read the full text again, then choose the underlined part with the error.'
                 : question.card.kind === 'conjugation'
                   ? `Choose the form that matches ${question.card.person}.`
-                  : 'Choose the answer again without looking at the correction.'}</span>
+                  : 'Try once more: choose the answer again.'}</span>
         </div>}
         {isChoiceFormat && <div className={choiceListClass(question.choices.map((choice) => question.choiceLabels?.[choice] ?? choice))} role="group" aria-label={answerGroupLabel}>
           {question.choices.map((choice, choiceIndex) => {
